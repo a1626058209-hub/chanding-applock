@@ -19,6 +19,7 @@ data class LockConfig(
     val sessionMinutes: Int = LockProtocol.DEFAULT_SESSION_MINUTES,
     val killOnRecentsRemove: Boolean = true,
     val selfProtectionEnabled: Boolean = true,
+    val advancedModeEnabled: Boolean = false,
     val pushChannel: PushChannel = PushChannel.SERVERCHAN,
     val pushPlusToken: String = "",
     val pushPlusFriendToken: String = "",
@@ -32,6 +33,9 @@ data class LockConfig(
 
     val isSelfProtectionArmed: Boolean
         get() = selfProtectionEnabled && isPushConfigured
+
+    val isAdvancedModeArmed: Boolean
+        get() = advancedModeEnabled && isPushConfigured
 
     val bindingSignature: String
         get() = when (pushChannel) {
@@ -61,6 +65,7 @@ class LockConfigStore(context: Context) {
         ).coerceIn(LockProtocol.MIN_SESSION_MINUTES, LockProtocol.MAX_SESSION_MINUTES)
         val killOnRecents = prefs.getBoolean(LockProtocol.KEY_KILL_ON_RECENTS_REMOVE, true)
         val selfProtection = prefs.getBoolean(LockProtocol.KEY_SELF_PROTECTION, true)
+        val advancedMode = prefs.getBoolean(LockProtocol.KEY_ADVANCED_MODE, false)
         val channel = PushChannel.fromId(
             prefs.getString(LockProtocol.KEY_PUSH_CHANNEL, PushChannel.SERVERCHAN.id)
         )
@@ -73,6 +78,7 @@ class LockConfigStore(context: Context) {
             sessionMinutes = minutes,
             killOnRecentsRemove = killOnRecents,
             selfProtectionEnabled = selfProtection,
+            advancedModeEnabled = advancedMode,
             pushChannel = channel,
             pushPlusToken = pushPlusToken,
             pushPlusFriendToken = pushPlusFriendToken,
@@ -120,6 +126,20 @@ class LockConfigStore(context: Context) {
     fun setSelfProtectionEnabled(enabled: Boolean): Boolean {
         return prefs.edit()
             .putBoolean(LockProtocol.KEY_SELF_PROTECTION, enabled)
+            .commit()
+    }
+
+    fun setAdvancedModeEnabled(enabled: Boolean): Boolean {
+        return prefs.edit()
+            .putBoolean(LockProtocol.KEY_ADVANCED_MODE, enabled)
+            .commit()
+    }
+
+    fun clearAllLocksForUninstall(): Boolean {
+        return prefs.edit()
+            .putStringSet(LockProtocol.KEY_LOCKED_PACKAGES, LinkedHashSet())
+            .putBoolean(LockProtocol.KEY_SELF_PROTECTION, false)
+            .putBoolean(LockProtocol.KEY_ADVANCED_MODE, false)
             .commit()
     }
 }

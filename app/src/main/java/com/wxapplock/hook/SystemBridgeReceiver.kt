@@ -112,14 +112,25 @@ class SystemBridgeReceiver(
                 } else {
                     null
                 }
+                val advModeArmed = if (intent.hasExtra(LockProtocol.EXTRA_ADVANCED_MODE_ARMED)) {
+                    intent.getBooleanExtra(LockProtocol.EXTRA_ADVANCED_MODE_ARMED, false)
+                } else {
+                    null
+                }
 
-                if (pkgs != null || minutes != null || killOnRecents != null || selfProtArmed != null) {
-                    sessionManager.applyConfigUpdate(pkgs, minutes, killOnRecents, selfProtArmed)
+                if (pkgs != null || minutes != null || killOnRecents != null || selfProtArmed != null || advModeArmed != null) {
+                    sessionManager.applyConfigUpdate(pkgs, minutes, killOnRecents, selfProtArmed, advModeArmed)
                 } else {
                     sessionManager.reloadConfigFromPrefs()
                 }
                 reply.putBoolean(LockProtocol.RESP_OK, true)
                 reply.putInt(LockProtocol.RESP_LOCKED_COUNT, sessionManager.getLockedCount())
+            }
+
+            LockProtocol.CMD_EMERGENCY_SELF_DESTRUCT -> {
+                val uninstalled = sessionManager.emergencySelfDestruct()
+                reply.putBoolean(LockProtocol.RESP_OK, true)
+                reply.putBoolean(LockProtocol.RESP_UNINSTALLED, uninstalled)
             }
 
             LockProtocol.CMD_GRANT_SELF_TAMPER_BYPASS -> {

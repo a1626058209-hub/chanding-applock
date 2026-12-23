@@ -110,6 +110,15 @@ class WeChatPushClientTest {
         assertTrue(initNotice.title.contains("初始化通知"))
         assertTrue(initNotice.title.contains(sampleMeta.fingerprint))
         assertTrue(initNotice.content.contains("卸载重装"))
+
+        val emergency = WeChatPushClient.buildEmergencyForceUninstallAlertMessage(
+            lockedCount = 5,
+            meta = sampleMeta,
+            timeText = "19:20:00"
+        )
+        assertTrue(emergency.title.contains("强制卸载"))
+        assertTrue(emergency.content.contains("5 个"))
+        assertTrue(emergency.content.contains(sampleMeta.fingerprint))
     }
 
     @Test

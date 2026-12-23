@@ -79,6 +79,8 @@ fun SettingsScreen(
     onSaveDeviceAlias: (String) -> Unit,
     onSavePolicy: (sessionMinutes: Int, killOnRecentsRemove: Boolean) -> Unit,
     onToggleSelfProtection: (Boolean) -> Unit,
+    onToggleAdvancedMode: (Boolean) -> Unit,
+    onEmergencyForceUninstall: suspend () -> Unit,
     onGrantSelfBypass: () -> Unit,
     onRevokeSelfBypass: () -> Unit
 ) {
@@ -88,6 +90,9 @@ fun SettingsScreen(
     var showEditPushDialog by remember { mutableStateOf(false) }
     var showEditPolicyDialog by remember { mutableStateOf(false) }
     var showEditAliasDialog by remember { mutableStateOf(false) }
+    var showEnableAdvancedDialog by remember { mutableStateOf(false) }
+    var showEmergencyUninstallDialog by remember { mutableStateOf(false) }
+    var emergencyUninstalling by remember { mutableStateOf(false) }
 
     var testingPush by remember { mutableStateOf(false) }
     var copiedUrl by remember(config.pushChannel) { mutableStateOf(false) }
@@ -484,6 +489,70 @@ fun SettingsScreen(
             HorizontalDivider(color = Color(0x88FFFFFF))
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Advanced Mode: Lock LSPosed / Root Managers + Emergency Force Uninstall escape hatch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("进阶模式（锁定 LSPosed）", fontWeight = FontWeight.Medium, color = ZenInk)
+                    Text(
+                        text = when {
+                            config.isAdvancedModeArmed ->
+                                "已生效：打开 LSPosed / Magisk / KernelSU 均需对方微信密码；关闭同样需要验证码"
+                            config.advancedModeEnabled ->
+                                "配置对方微信推送后自动生效"
+                            else ->
+                                "开启后锁定 LSPosed 与 Root 管理器，防偷偷关模块；联系不上对方可用下方强制卸载脱身"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (config.isAdvancedModeArmed) ZenEmerald else ZenSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                LiquidToggle(
+                    checked = config.advancedModeEnabled,
+                    onCheckedChange = { target ->
+                        if (target) {
+                            if (!config.isPushConfigured) {
+                                showToast("请先配置对方微信推送后再开启进阶模式")
+                            } else {
+                                showEnableAdvancedDialog = true
+                            }
+                        } else if (config.isAdvancedModeArmed) {
+                            onRequireSupervisorAuth("关闭进阶模式（解除 LSPosed 锁定）") {
+                                onToggleAdvancedMode(false)
+                                showToast("进阶模式已关闭")
+                            }
+                        } else {
+                            onToggleAdvancedMode(false)
+                            showToast("进阶模式已关闭")
+                        }
+                    }
+                )
+            }
+
+            if (config.isAdvancedModeArmed) {
+                Spacer(modifier = Modifier.height(12.dp))
+                LiquidGlassButton(
+                    onClick = { showEmergencyUninstallDialog = true },
+                    enabled = !emergencyUninstalling,
+                    tint = ZenCoral,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 44.dp
+                ) {
+                    Text(
+                        text = if (emergencyUninstalling) "正在向对方报信并强制卸载…" else "紧急强制卸载（联系不上对方）",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = Color(0x88FFFFFF))
+            Spacer(modifier = Modifier.height(14.dp))
+
             Surface(
                 color = Color(0x9EFFFFFF),
                 shape = RoundedCornerShape(16.dp),
@@ -609,6 +678,109 @@ fun SettingsScreen(
                 showEditAliasDialog = false
                 onSaveDeviceAlias(alias)
                 showToast("设备备注名已保存")
+            }
+        )
+    }
+
+    // Modal 4: Enable Advanced Mode Warning & Double Confirmation Dialog
+    if (showEnableAdvancedDialog) {
+        AlertDialog(
+            onDismissRequest = { showEnableAdvancedDialog = false },
+            containerColor = Color(0xFAFFFFFF),
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("开启进阶模式？", fontWeight = FontWeight.Bold, color = ZenInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "开启进阶模式后将生效以下规则，请务必知晓：",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenInk
+                    )
+                    Text(
+                        text = "1. 打开 LSPosed 管理器（含寄生模式）以及 Magisk / KernelSU / APatch 均会被拦截，必须经过对方微信验证码才能进入。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ZenSecondary
+                    )
+                    Text(
+                        text = "2. 关闭「进阶模式」同样强制要求对方微信验证码。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ZenSecondary
+                    )
+                    Text(
+                        text = "3. 如联系不上对方，请使用本页下方的「紧急强制卸载」：无需密码，但会立刻向对方微信发送【紧急强制卸载警报】，同时解除全部应用锁定并直接卸载禅定。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ZenCoral
+                    )
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton(
+                    onClick = {
+                        showEnableAdvancedDialog = false
+                        onToggleAdvancedMode(true)
+                        showToast("进阶模式已开启：LSPosed 与 Root 管理器已锁定")
+                    },
+                    tint = ZenEmerald,
+                    height = 42.dp
+                ) {
+                    Text("我已知晓，确认开启", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEnableAdvancedDialog = false }) {
+                    Text("取消", color = ZenSecondary)
+                }
+            }
+        )
+    }
+
+    // Modal 5: Emergency Force Uninstall Confirmation Dialog
+    if (showEmergencyUninstallDialog) {
+        AlertDialog(
+            onDismissRequest = { showEmergencyUninstallDialog = false },
+            containerColor = Color(0xFAFFFFFF),
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("确认紧急强制卸载？", fontWeight = FontWeight.Bold, color = ZenCoral) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "此功能无需对方验证码，专用于联系不上对方时紧急脱身。确认后将立刻执行：",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ZenSecondary
+                    )
+                    Text(
+                        text = "• 立刻向对方微信推送【紧急强制卸载警报】\n• 彻底清空全部应用锁定名单与系统框架策略，所有被锁应用即刻恢复\n• 直接卸载「禅定」本身",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = ZenInk
+                    )
+                }
+            },
+            confirmButton = {
+                LiquidGlassButton(
+                    onClick = {
+                        showEmergencyUninstallDialog = false
+                        emergencyUninstalling = true
+                        showToast("正在向对方微信报信并解除全部锁定…")
+                        scope.launch {
+                            try {
+                                onEmergencyForceUninstall()
+                            } finally {
+                                emergencyUninstalling = false
+                            }
+                        }
+                    },
+                    tint = ZenCoral,
+                    height = 42.dp
+                ) {
+                    Text("确认强制卸载", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmergencyUninstallDialog = false }) {
+                    Text("取消", color = ZenSecondary)
+                }
             }
         )
     }

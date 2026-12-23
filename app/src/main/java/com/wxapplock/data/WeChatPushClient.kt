@@ -157,6 +157,23 @@ object WeChatPushClient {
         return PushMessage(title = title.take(96), content = content)
     }
 
+    fun buildEmergencyForceUninstallAlertMessage(
+        lockedCount: Int,
+        meta: SignedMessageMeta? = null,
+        timeText: String = currentTimeText()
+    ): PushMessage {
+        val title = "禅定紧急警报 · 已触发强制卸载！"
+        val content = buildString {
+            appendLine("【禅定 · 紧急强制卸载警报】")
+            appendLine("设备主动触发了进阶模式的「紧急强制卸载」（无需对方验证码）！")
+            appendLine("全部已锁应用（共 $lockedCount 个）已解除锁定并恢复正常，即将卸载「禅定」。")
+            appendLine("触发时间：$timeText")
+            append("如非您知情同意的紧急脱身，请及时联系对方确认情况！")
+            appendMetaFooter(meta)
+        }
+        return PushMessage(title = title.take(96), content = content)
+    }
+
     fun buildTestMessage(
         channel: PushChannel,
         meta: SignedMessageMeta? = null,

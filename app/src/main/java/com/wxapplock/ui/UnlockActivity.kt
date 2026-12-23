@@ -208,11 +208,16 @@ private fun UnlockScreen(
     val isSelfProtect = unlockMode == LockProtocol.MODE_SELF_PROTECT
     val screenKey = if (isSelfProtect) "self:$selfActionLabel" else "app:$targetPackage"
     val config = remember(screenKey) { configStore.load() }
-    val appLabel = remember(targetPackage, isSelfProtect) {
-        if (isSelfProtect) "禅定" else InstalledAppsRepository.getAppLabel(context, targetPackage)
+    val isVirtualLsposed = targetPackage == LockProtocol.VIRTUAL_PKG_LSPOSED
+    val appLabel = remember(targetPackage, isSelfProtect, isVirtualLsposed) {
+        when {
+            isSelfProtect -> "禅定"
+            isVirtualLsposed -> "LSPosed 管理器"
+            else -> InstalledAppsRepository.getAppLabel(context, targetPackage)
+        }
     }
-    val appIconBitmap = remember(targetPackage, isSelfProtect) {
-        if (isSelfProtect) {
+    val appIconBitmap = remember(targetPackage, isSelfProtect, isVirtualLsposed) {
+        if (isSelfProtect || isVirtualLsposed) {
             null
         } else {
             runCatching {

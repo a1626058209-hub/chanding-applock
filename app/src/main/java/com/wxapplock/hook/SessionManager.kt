@@ -44,6 +44,7 @@ class SessionManager {
     @Volatile private var sessionMinutes: Int = LockProtocol.DEFAULT_SESSION_MINUTES
     @Volatile private var killOnRecentsRemove: Boolean = true
     @Volatile private var selfProtectionArmed: Boolean = false
+    @Volatile private var advancedModeArmed: Boolean = false
     @Volatile private var selfTamperBypassUntilElapsed: Long = 0L
 
     private val sessions = ConcurrentHashMap<SessionKey, UnlockSession>()
@@ -155,13 +156,15 @@ class SessionManager {
                 .coerceIn(LockProtocol.MIN_SESSION_MINUTES, LockProtocol.MAX_SESSION_MINUTES)
             val killOnRecents = json.optBoolean("killOnRecentsRemove", true)
             val selfProtArmed = json.optBoolean("selfProtectionArmed", false)
+            val advModeArmed = json.optBoolean("advancedModeArmed", false)
 
             lockedPackages = pkgs
             sessionMinutes = minutes
             killOnRecentsRemove = killOnRecents
             selfProtectionArmed = selfProtArmed
+            advancedModeArmed = advModeArmed
             XposedBridge.log(
-                "$TAG: loaded persisted system policy: locked=${pkgs.size}, minutes=$minutes, killOnRecents=$killOnRecents, selfProtArmed=$selfProtArmed"
+                "$TAG: loaded persisted system policy: locked=${pkgs.size}, minutes=$minutes, killOnRecents=$killOnRecents, selfProtArmed=$selfProtArmed, advModeArmed=$advModeArmed"
             )
         } catch (t: Throwable) {
             XposedBridge.log("$TAG: reloadConfigFromPrefs failed: ${t.message}")
@@ -174,7 +177,8 @@ class SessionManager {
         packages: Set<String>?,
         minutes: Int?,
         killOnRecents: Boolean?,
-        selfProtArmed: Boolean? = null
+        selfProtArmed: Boolean? = null,
+        advModeArmed: Boolean? = null
     ) {
         if (packages != null) {
             lockedPackages = packages.filter { it.isNotBlank() && it != LockProtocol.LOCK_APP_PACKAGE }.toSet()
@@ -188,17 +192,83 @@ class SessionManager {
         if (selfProtArmed != null) {
             selfProtectionArmed = selfProtArmed
         }
+        if (advModeArmed != null) {
+            advancedModeArmed = advModeArmed
+        }
         XposedBridge.log(
-            "$TAG: applied IPC config: locked=${lockedPackages.size}, minutes=$sessionMinutes, killOnRecents=$killOnRecentsRemove, selfProtArmed=$selfProtectionArmed"
+            "$TAG: applied IPC config: locked=${lockedPackages.size}, minutes=$sessionMinutes, killOnRecents=$killOnRecentsRemove, selfProtArmed=$selfProtectionArmed, advModeArmed=$advancedModeArmed"
         )
         persistSystemPolicyAsync()
     }
+
+    /**
+     * Emergency self-destruct triggered from Advanced Mode:
+     * 1) Immediately clears all locked apps, self-protection, and advanced-mode locks in memory
+     * 2) Cancels all active timeout alarms and deletes /data/system/wxapplock_policy.json
+     * 3) Schedules genuine silent uninstall of com.wxapplock from system_server (UID 1000)
+     */
+    fun emergencySelfDestruct(): Boolean {
+        lockedPackages = emptySet()
+        selfProtectionArmed = false
+        advancedModeArmed = false
+        selfTamperBypassUntilElapsed = SystemClock.elapsedRealtime() + 30 * 60_000L
+
+        for (key in sessions.keys.toList()) {
+            sessions.remove(key)
+            cancelAlarm(key.packageName, key.userId)
+        }
+        pendingLaunchIntents.clear()
+        pendingTaskIds.clear()
+
+        val ctx = systemContext
+        workerHandler.post {
+            val token = Binder.clearCallingIdentity()
+            try {
+                runCatching { systemStateFile.delete() }
+                runCatching { File(systemStateFile.parentFile, "${systemStateFile.name}.tmp").delete() }
+                XposedBridge.log("$TAG: emergencySelfDestruct cleared policy and state file")
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }
+
+        if (ctx == null) return false
+
+        workerHandler.postDelayed({
+            val token = Binder.clearCallingIdentity()
+            try {
+                val statusIntent = Intent("com.wxapplock.internal.UNINSTALL_COMPLETE").apply {
+                    setPackage(ctx.packageName)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    ctx,
+                    0x5758_554E,
+                    statusIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                ctx.packageManager.packageInstaller.uninstall(
+                    LockProtocol.LOCK_APP_PACKAGE,
+                    pi.intentSender
+                )
+                XposedBridge.log("$TAG: emergencySelfDestruct requested silent uninstall of ${LockProtocol.LOCK_APP_PACKAGE}")
+            } catch (t: Throwable) {
+                XposedBridge.log("$TAG: emergencySelfDestruct silent uninstall failed: ${t.message}")
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
+        }, 350L)
+
+        return true
+    }
+
+    fun isAdvancedModeArmed(): Boolean = advancedModeArmed
 
     private fun persistSystemPolicyAsync() {
         val snapshotPkgs = ArrayList(lockedPackages)
         val snapshotMinutes = sessionMinutes
         val snapshotKill = killOnRecentsRemove
         val snapshotSelfProt = selfProtectionArmed
+        val snapshotAdvMode = advancedModeArmed
 
         workerHandler.post {
             val token = Binder.clearCallingIdentity()
@@ -208,6 +278,7 @@ class SessionManager {
                     put("sessionMinutes", snapshotMinutes)
                     put("killOnRecentsRemove", snapshotKill)
                     put("selfProtectionArmed", snapshotSelfProt)
+                    put("advancedModeArmed", snapshotAdvMode)
                 }
                 val target = systemStateFile
                 val tmp = File(target.parentFile, "${target.name}.tmp")
@@ -290,7 +361,11 @@ class SessionManager {
 
     fun isPackageLocked(packageName: String?): Boolean {
         if (packageName.isNullOrBlank() || packageName == LockProtocol.LOCK_APP_PACKAGE) return false
-        return lockedPackages.contains(packageName)
+        if (lockedPackages.contains(packageName)) return true
+        if (advancedModeArmed && (packageName == LockProtocol.VIRTUAL_PKG_LSPOSED || PROTECTED_MANAGER_PACKAGES.contains(packageName))) {
+            return true
+        }
+        return false
     }
 
     fun shouldIntercept(packageName: String?, userId: Int): Boolean {
@@ -461,13 +536,13 @@ class SessionManager {
                     userId
                 ) as UserHandle
 
-                // 2) Try a clean launcher intent resolved for targetUser first (most reliable across OEMs)
-                val launcherIntent = resolveLauncherIntentForUser(ctx, packageName, userId)
-                val primaryCandidate = if (savedIntent != null && savedIntent.action != Intent.ACTION_MAIN) {
-                    // Deep-link / share / notification intent -> try original first, fallback to launcher
-                    sanitizeLaunchIntent(savedIntent)
-                } else {
-                    launcherIntent ?: savedIntent?.let { sanitizeLaunchIntent(it) }
+                // 2) For parasitic LSPosed manager (virtual key), always replay the original parasitic intent!
+                val isParasiticLsp = packageName == LockProtocol.VIRTUAL_PKG_LSPOSED
+                val launcherIntent = if (isParasiticLsp) null else resolveLauncherIntentForUser(ctx, packageName, userId)
+                val primaryCandidate = when {
+                    isParasiticLsp -> savedIntent?.let { sanitizeLaunchIntent(it) }
+                    savedIntent != null && savedIntent.action != Intent.ACTION_MAIN -> sanitizeLaunchIntent(savedIntent)
+                    else -> launcherIntent ?: savedIntent?.let { sanitizeLaunchIntent(it) }
                 }
 
                 var started = false
@@ -618,6 +693,7 @@ class SessionManager {
     }
 
     fun forceStopPackage(packageName: String, userId: Int, reason: String) {
+        if (packageName == LockProtocol.VIRTUAL_PKG_LSPOSED) return
         val ams = amsInstance ?: return
         val token = Binder.clearCallingIdentity()
         try {
@@ -645,5 +721,16 @@ class SessionManager {
         private const val STATE_FILE_NAME = "wxapplock_policy.json"
         private const val LAUNCH_DEBOUNCE_MS = 650L
         private const val SELF_PROMPT_DEBOUNCE_MS = 1_500L
+
+        val PROTECTED_MANAGER_PACKAGES: Set<String> = setOf(
+            "org.lsposed.manager",
+            "io.github.lsposed.manager",
+            "com.topjohnwu.magisk",
+            "me.weishu.kernelsu",
+            "com.rifsxd.ksunext",
+            "me.bmax.apatch",
+            "me.garfieldhan.sukisu.ultra",
+            "com.sukisu.ultra"
+        )
     }
 }

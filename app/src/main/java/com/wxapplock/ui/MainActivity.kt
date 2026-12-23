@@ -1,5 +1,7 @@
 package com.wxapplock.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -97,6 +99,7 @@ import com.wxapplock.data.SystemBridgeClient
 import com.wxapplock.data.WeChatPushClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
 
@@ -281,6 +284,38 @@ private fun MainRoot() {
                         },
                         onToggleSelfProtection = { enabled ->
                             updateAndSync { configStore.setSelfProtectionEnabled(enabled) }
+                        },
+                        onToggleAdvancedMode = { enabled ->
+                            updateAndSync { configStore.setAdvancedModeEnabled(enabled) }
+                        },
+                        onEmergencyForceUninstall = {
+                            val currentCfg = configStore.load()
+                            if (currentCfg.isPushConfigured) {
+                                val meta = identityStore.nextSignedMeta("emergency_force_uninstall")
+                                val alert = WeChatPushClient.buildEmergencyForceUninstallAlertMessage(
+                                    lockedCount = currentCfg.lockedPackages.size,
+                                    meta = meta
+                                )
+                                withTimeoutOrNull(6_000L) {
+                                    WeChatPushClient.send(currentCfg, alert)
+                                }
+                            }
+                            configStore.clearAllLocksForUninstall()
+                            config = configStore.load()
+
+                            val res = SystemBridgeClient.emergencySelfDestruct(context)
+                            if (res.ok && res.uninstalledBySystem) {
+                                // Wait briefly for system_server silent uninstall; if ROM blocks silent uninstall,
+                                // open the native system uninstall dialog with all locks already cleared.
+                                delay(2_500L)
+                            }
+                            val fallbackIntent = Intent(
+                                Intent.ACTION_DELETE,
+                                Uri.parse("package:${LockProtocol.LOCK_APP_PACKAGE}")
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(fallbackIntent) }
                         },
                         onGrantSelfBypass = {
                             scope.launch {

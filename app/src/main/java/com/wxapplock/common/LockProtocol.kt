@@ -3,6 +3,7 @@ package com.wxapplock.common
 object LockProtocol {
     const val LOCK_APP_PACKAGE = "com.wxapplock"
     const val UNLOCK_ACTIVITY_CLASS = "com.wxapplock.ui.UnlockActivity"
+    const val VIRTUAL_PKG_LSPOSED = "__lsposed_manager__"
     const val PREFS_NAME = "lock_config"
     const val BRIDGE_VERSION = 1
 
@@ -16,6 +17,7 @@ object LockProtocol {
     const val KEY_SESSION_MINUTES = "session_minutes"
     const val KEY_KILL_ON_RECENTS_REMOVE = "kill_on_recents_remove"
     const val KEY_SELF_PROTECTION = "self_protection"
+    const val KEY_ADVANCED_MODE = "advanced_mode"
     const val KEY_PUSH_CHANNEL = "push_channel"
     const val KEY_PUSHPLUS_TOKEN = "pushplus_token"
     const val KEY_PUSHPLUS_FRIEND_TOKEN = "pushplus_friend_token"
@@ -34,6 +36,7 @@ object LockProtocol {
     const val CMD_RELOAD_CONFIG = "reload_config"
     const val CMD_GRANT_SELF_TAMPER_BYPASS = "grant_self_tamper_bypass"
     const val CMD_REVOKE_SELF_TAMPER_BYPASS = "revoke_self_tamper_bypass"
+    const val CMD_EMERGENCY_SELF_DESTRUCT = "emergency_self_destruct"
 
     // IPC & UnlockActivity extras
     const val EXTRA_UNLOCK_MODE = "unlock_mode"
@@ -48,11 +51,13 @@ object LockProtocol {
     const val EXTRA_LOCKED_PACKAGES = "locked_packages"
     const val EXTRA_KILL_ON_RECENTS_REMOVE = "kill_on_recents_remove"
     const val EXTRA_SELF_PROTECTION_ARMED = "self_protection_armed"
+    const val EXTRA_ADVANCED_MODE_ARMED = "advanced_mode_armed"
     const val EXTRA_BYPASS_MINUTES = "bypass_minutes"
 
     // Bridge Response keys
     const val RESP_OK = "ok"
     const val RESP_LAUNCHED = "launched"
+    const val RESP_UNINSTALLED = "uninstalled"
     const val RESP_ACTIVE = "active"
     const val RESP_VERSION = "version"
     const val RESP_LAUNCH_HOOK_OK = "launch_hook_ok"

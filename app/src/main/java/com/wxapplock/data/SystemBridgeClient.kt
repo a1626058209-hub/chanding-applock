@@ -92,8 +92,22 @@ object SystemBridgeClient {
             putExtra(LockProtocol.EXTRA_SESSION_MINUTES, config.sessionMinutes)
             putExtra(LockProtocol.EXTRA_KILL_ON_RECENTS_REMOVE, config.killOnRecentsRemove)
             putExtra(LockProtocol.EXTRA_SELF_PROTECTION_ARMED, config.isSelfProtectionArmed)
+            putExtra(LockProtocol.EXTRA_ADVANCED_MODE_ARMED, config.isAdvancedModeArmed)
         }
         return extras?.getBoolean(LockProtocol.RESP_OK, false) == true
+    }
+
+    data class EmergencySelfDestructResult(
+        val ok: Boolean,
+        val uninstalledBySystem: Boolean
+    )
+
+    suspend fun emergencySelfDestruct(context: Context): EmergencySelfDestructResult {
+        val extras = sendCommand(context, LockProtocol.CMD_EMERGENCY_SELF_DESTRUCT)
+        return EmergencySelfDestructResult(
+            ok = extras?.getBoolean(LockProtocol.RESP_OK, false) == true,
+            uninstalledBySystem = extras?.getBoolean(LockProtocol.RESP_UNINSTALLED, false) == true
+        )
     }
 
     suspend fun grantSelfTamperBypass(

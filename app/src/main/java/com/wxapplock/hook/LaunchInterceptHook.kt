@@ -2,6 +2,7 @@ package com.wxapplock.hook
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import com.wxapplock.common.LockProtocol
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -33,16 +34,24 @@ class LaunchInterceptHook(
                         val activityInfo = getFieldOrNull(request, "activityInfo") as? ActivityInfo
                         val userId = (getFieldOrNull(request, "userId") as? Int) ?: 0
 
-                        val targetPkg = activityInfo?.packageName
+                        val rawPkg = activityInfo?.packageName
                             ?: intent?.component?.packageName
                             ?: intent?.`package`
                             ?: return
+
+                        val isParasiticLsposed = sessionManager.isAdvancedModeArmed() &&
+                            isParasiticLsposedLaunch(intent, activityInfo)
+                        val targetPkg = if (isParasiticLsposed) {
+                            LockProtocol.VIRTUAL_PKG_LSPOSED
+                        } else {
+                            rawPkg
+                        }
 
                         if (!sessionManager.shouldIntercept(targetPkg, userId)) {
                             return
                         }
 
-                        XposedBridge.log("$TAG: intercept launch of $targetPkg (u$userId)")
+                        XposedBridge.log("$TAG: intercept launch of $targetPkg (raw=$rawPkg, u$userId)")
                         // Return START_SUCCESS (0) to silently absorb original launch without launcher error toast
                         param.result = 0
                         sessionManager.launchUnlockScreen(targetPkg, userId, intent)
@@ -72,7 +81,15 @@ class LaunchInterceptHook(
                         sessionManager.updateAtmsIfNeeded(param.thisObject)
                         val taskId = extractTaskIdFromArgs(param.args) ?: return
                         val task = findTaskById(param.thisObject, taskId) ?: return
-                        val (pkg, userId) = TaskInspector.extractPackageAndUser(task) ?: return
+                        val (rawPkg, userId) = TaskInspector.extractPackageAndUser(task) ?: return
+                        val baseIntent = getFieldOrNull(task, "intent") as? Intent
+                        val pkg = if (sessionManager.isAdvancedModeArmed() &&
+                            isParasiticLsposedLaunch(baseIntent, null)
+                        ) {
+                            LockProtocol.VIRTUAL_PKG_LSPOSED
+                        } else {
+                            rawPkg
+                        }
 
                         if (!sessionManager.shouldIntercept(pkg, userId)) {
                             return
@@ -80,7 +97,7 @@ class LaunchInterceptHook(
 
                         XposedBridge.log("$TAG: intercept moveTaskToFront for $pkg (taskId=$taskId, u$userId)")
                         param.result = null
-                        sessionManager.launchUnlockScreen(pkg, userId, null, taskId)
+                        sessionManager.launchUnlockScreen(pkg, userId, baseIntent, taskId)
                     }
                 }
             )
@@ -107,6 +124,29 @@ class LaunchInterceptHook(
             val rootWindowContainer = XposedHelpers.getObjectField(atms, "mRootWindowContainer")
             XposedHelpers.callMethod(rootWindowContainer, "anyTaskForId", taskId)
         }.getOrNull()
+    }
+
+    private fun isParasiticLsposedLaunch(intent: Intent?, activityInfo: ActivityInfo?): Boolean {
+        if (intent != null) {
+            if (intent.categories?.any { it.contains("lsposed", ignoreCase = true) } == true) {
+                return true
+            }
+            if (intent.action?.contains("lsposed", ignoreCase = true) == true) {
+                return true
+            }
+            if (intent.component?.className?.contains("lsposed", ignoreCase = true) == true) {
+                return true
+            }
+        }
+        if (activityInfo != null) {
+            if (activityInfo.name?.contains("lsposed", ignoreCase = true) == true) {
+                return true
+            }
+            if (activityInfo.targetActivity?.contains("lsposed", ignoreCase = true) == true) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun getFieldOrNull(obj: Any, fieldName: String): Any? {
