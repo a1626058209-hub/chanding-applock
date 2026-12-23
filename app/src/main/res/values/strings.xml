@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">禅定</string>
+    <string name="xposed_description">禅定 · 微信远程验证码应用锁，支持划卡即杀、40分钟自动强杀与防卸载守护</string>
+</resources>

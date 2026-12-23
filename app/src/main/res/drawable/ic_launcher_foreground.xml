@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft ambient shadow beneath crystal lens -->
+    <path
+        android:fillColor="#180F3557"
+        android:pathData="M54,32.5 A24.5,24.5 0 1,1 53.99,32.5 Z" />
+
+    <!-- Translucent liquid glass disc (strictly inside safe zone [29..79]) -->
+    <path android:pathData="M54,30 A24,24 0 1,1 53.99,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="34"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#E8FFFFFF" android:offset="0.0" />
+                <item android:color="#99EBF7FF" android:offset="0.55" />
+                <item android:color="#CCF0F9FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular bright white outer glass rim -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,30 A24,24 0 1,1 53.99,30 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#EEFFFFFF" />
+
+    <!-- Inner refractive ocean-blue Zen Enso ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M65.8,47.2 A13.6,13.6 0 1,1 57.5,40.8"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="68"
+                android:endY="68"
+                android:startX="40"
+                android:startY="40"
+                android:type="linear">
+                <item android:color="#007AFF" android:offset="0.0" />
+                <item android:color="#0EA5E9" android:offset="0.55" />
+                <item android:color="#14B8A6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Luminous glass droplet center -->
+    <path android:pathData="M54,50.5 A3.5,3.5 0 1,1 53.99,50.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="57"
+                android:endY="57"
+                android:startX="51"
+                android:startY="51"
+                android:type="linear">
+                <item android:color="#38BDF8" android:offset="0.0" />
+                <item android:color="#007AFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top-left liquid glass specular highlight crescent -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37.5,43.5 A19.5,19.5 0 0,1 54.5,34.5"
+        android:strokeWidth="2.4"
+        android:strokeColor="#DDFFFFFF"
+        android:strokeLineCap="round" />
+</vector>
