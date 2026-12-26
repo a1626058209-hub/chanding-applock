@@ -90,6 +90,7 @@ fun SettingsScreen(
     var showEditPushDialog by remember { mutableStateOf(false) }
     var showEditPolicyDialog by remember { mutableStateOf(false) }
     var showEditAliasDialog by remember { mutableStateOf(false) }
+    var showCustomMessageDialog by remember { mutableStateOf(false) }
     var showEnableAdvancedDialog by remember { mutableStateOf(false) }
     var showEmergencyUninstallDialog by remember { mutableStateOf(false) }
     var emergencyUninstalling by remember { mutableStateOf(false) }
@@ -326,6 +327,22 @@ fun SettingsScreen(
                 ) {
                     Text(if (testingPush) "发送中…" else "测试推送", fontWeight = FontWeight.Medium)
                 }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LiquidGlassButton(
+                onClick = {
+                    if (!config.isPushConfigured) {
+                        showToast("请先点击「填写配置」输入对方推送密钥")
+                    } else {
+                        showCustomMessageDialog = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                height = 44.dp
+            ) {
+                Text("发送自定义消息给对方微信", fontWeight = FontWeight.Medium)
             }
         }
 
@@ -678,6 +695,34 @@ fun SettingsScreen(
                 showEditAliasDialog = false
                 onSaveDeviceAlias(alias)
                 showToast("设备备注名已保存")
+            }
+        )
+    }
+
+    // Modal 3.5: Send Custom Message Dialog
+    if (showCustomMessageDialog) {
+        SendCustomMessageDialog(
+            channelName = config.pushChannel.displayName,
+            onDismiss = { showCustomMessageDialog = false },
+            onSend = { customTitle, customContent ->
+                val meta = identityStore.nextSignedMeta("custom_msg")
+                val msg = WeChatPushClient.buildCustomMessage(
+                    customTitle = customTitle,
+                    customContent = customContent,
+                    meta = meta
+                )
+                val res = WeChatPushClient.send(config, msg)
+                when (res) {
+                    PushResult.Success -> {
+                        onBindingVerified(config.bindingSignature)
+                        showCustomMessageDialog = false
+                        showToast("自定义消息已通过 ${config.pushChannel.displayName} 送达对方微信")
+                    }
+
+                    is PushResult.Failure -> {
+                        showToast("发送失败：${res.message}", long = true)
+                    }
+                }
             }
         )
     }
@@ -1135,6 +1180,104 @@ private fun EditDeviceAliasDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
+                Text("取消", color = ZenSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SendCustomMessageDialog(
+    channelName: String,
+    onDismiss: () -> Unit,
+    onSend: suspend (title: String, content: String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var titleInput by remember { mutableStateOf("") }
+    var contentInput by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val dialogFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = ZenEmerald,
+        unfocusedBorderColor = ZenBorder,
+        focusedContainerColor = ZenSurfaceSubtle,
+        unfocusedContainerColor = ZenSurfaceSubtle,
+        focusedLabelColor = ZenEmerald,
+        unfocusedLabelColor = ZenSecondary
+    )
+
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        containerColor = Color(0xFAFFFFFF),
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("发送自定义消息", fontWeight = FontWeight.Bold, color = ZenInk) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "通过当前通道（$channelName）直接推送到对方微信，底部将自动附带本机加密指纹。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ZenSecondary
+                )
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it.take(64) },
+                    label = { Text("标题（可选，默认「禅定留言」）") },
+                    singleLine = true,
+                    enabled = !sending,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = dialogFieldColors
+                )
+                OutlinedTextField(
+                    value = contentInput,
+                    onValueChange = {
+                        contentInput = it.take(1000)
+                        errorMsg = null
+                    },
+                    label = { Text("消息内容") },
+                    placeholder = { Text("输入想发给对方微信的话…", color = ZenMuted) },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !sending,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = dialogFieldColors
+                )
+                if (!errorMsg.isNullOrBlank()) {
+                    Text(
+                        text = errorMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ZenCoral
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            LiquidGlassButton(
+                onClick = {
+                    if (contentInput.isBlank()) {
+                        errorMsg = "请输入要发送的消息内容"
+                        return@LiquidGlassButton
+                    }
+                    sending = true
+                    scope.launch {
+                        try {
+                            onSend(titleInput, contentInput)
+                        } finally {
+                            sending = false
+                        }
+                    }
+                },
+                enabled = !sending,
+                tint = ZenEmerald,
+                height = 42.dp
+            ) {
+                Text(if (sending) "发送中…" else "立即发送", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !sending) {
                 Text("取消", color = ZenSecondary)
             }
         }

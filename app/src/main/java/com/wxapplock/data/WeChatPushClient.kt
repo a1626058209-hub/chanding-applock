@@ -174,6 +174,24 @@ object WeChatPushClient {
         return PushMessage(title = title.take(96), content = content)
     }
 
+    fun buildCustomMessage(
+        customTitle: String,
+        customContent: String,
+        meta: SignedMessageMeta? = null,
+        timeText: String = currentTimeText()
+    ): PushMessage {
+        val cleanedTitle = customTitle.trim().ifBlank { "禅定留言" }
+        val cleanedContent = customContent.trim()
+        val content = buildString {
+            appendLine("【$cleanedTitle】")
+            appendLine(cleanedContent)
+            appendLine()
+            append("发送时间：$timeText")
+            appendMetaFooter(meta)
+        }
+        return PushMessage(title = cleanedTitle.take(96), content = content)
+    }
+
     fun buildTestMessage(
         channel: PushChannel,
         meta: SignedMessageMeta? = null,

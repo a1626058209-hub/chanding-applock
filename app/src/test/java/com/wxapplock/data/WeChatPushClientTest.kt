@@ -119,6 +119,25 @@ class WeChatPushClientTest {
         assertTrue(emergency.title.contains("强制卸载"))
         assertTrue(emergency.content.contains("5 个"))
         assertTrue(emergency.content.contains(sampleMeta.fingerprint))
+
+        val customDefault = WeChatPushClient.buildCustomMessage(
+            customTitle = "   ",
+            customContent = "今天加班晚点回家",
+            meta = sampleMeta,
+            timeText = "17:30:00"
+        )
+        assertEquals("禅定留言", customDefault.title)
+        assertTrue(customDefault.content.contains("今天加班晚点回家"))
+        assertTrue(customDefault.content.contains(sampleMeta.fingerprint))
+
+        val customTitled = WeChatPushClient.buildCustomMessage(
+            customTitle = "报备一下",
+            customContent = "需要用手机查一下资料",
+            meta = sampleMeta,
+            timeText = "17:31:00"
+        )
+        assertEquals("报备一下", customTitled.title)
+        assertTrue(customTitled.content.contains("需要用手机查一下资料"))
     }
 
     @Test
